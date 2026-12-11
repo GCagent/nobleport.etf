@@ -14,21 +14,22 @@ Revenue spine: Lead → Intake → Estimate → Permit → Build → Invoice →
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.auth import require_identity
 from backend.api.health import router as health_router
 from backend.api.leads import router as leads_router
 from backend.api.projects import router as projects_router
 from backend.api.schedules import router as schedules_router
 from backend.api.invoices import router as invoices_router
-from backend.api.buildertrend import router as buildertrend_router
+from backend.api.buildertrend import router as buildertrend_router, webhook_router as buildertrend_webhooks
 from backend.api.sync import router as sync_router
 from backend.api.bridge import router as bridge_router
 from backend.api.estimates import router as estimates_router
 from backend.api.proposals import router as proposals_router
 from backend.api.jobs import router as jobs_router
-from backend.api.payments import router as payments_router
+from backend.api.payments import router as payments_router, webhook_router as payments_webhooks
 from backend.api.change_orders import router as change_orders_router
 from backend.api.revenue import router as revenue_router
 from backend.api.dashboard import router as dashboard_router
@@ -124,27 +125,34 @@ app.add_middleware(
 
 # Register API routers
 app.include_router(health_router, prefix="/api", tags=["Health"])
-app.include_router(leads_router, prefix="/api/leads", tags=["Leads"])
-app.include_router(projects_router, prefix="/api/projects", tags=["Projects"])
-app.include_router(schedules_router, prefix="/api/schedules", tags=["Schedules"])
-app.include_router(invoices_router, prefix="/api/invoices", tags=["Invoices"])
-app.include_router(buildertrend_router, prefix="/api/buildertrend", tags=["Buildertrend"])
-app.include_router(sync_router, prefix="/api/sync", tags=["Sync"])
-app.include_router(bridge_router, prefix="/api/bridge", tags=["NoblePort Bridge"])
-app.include_router(estimates_router, prefix="/api/estimates", tags=["Estimates"])
-app.include_router(proposals_router, prefix="/api/proposals", tags=["Proposal Engine"])
-app.include_router(jobs_router, prefix="/api/jobs", tags=["Jobs"])
-app.include_router(payments_router, prefix="/api/payments", tags=["Payments"])
-app.include_router(change_orders_router, prefix="/api/change-orders", tags=["Change Orders (AWO)"])
-app.include_router(revenue_router, prefix="/api/revenue", tags=["Revenue Engine"])
-app.include_router(dashboard_router, prefix="/api/v1/dashboard", tags=["Mission Control"])
-app.include_router(trust_router, prefix="/api/trust", tags=["Proof of Trust"])
-app.include_router(ops_brief_router, prefix="/api/ops-brief", tags=["Stephanie Ops Brief"])
-app.include_router(governance_router, prefix="/api/governance", tags=["Stephanie Governance"])
-app.include_router(learning_router, prefix="/api/learning", tags=["Recursive Learning"])
-app.include_router(journey_router, prefix="/api/journey", tags=["Journey Agent (Story Engine)"])
-app.include_router(np_os_router, prefix="/api/np-os", tags=["NP-OS Master Operating System"])
-app.include_router(orchestras_router, prefix="/api/orchestras", tags=["Stephanie Orchestras"])
+app.include_router(payments_webhooks, prefix="/api/payments", tags=["Payments"])
+app.include_router(buildertrend_webhooks, prefix="/api/buildertrend", tags=["Buildertrend"])
+
+# Business routes inherit one identity check. Provider callbacks above
+# authenticate their own raw request bodies independently.
+private_api = APIRouter(dependencies=[Depends(require_identity)])
+private_api.include_router(leads_router, prefix="/api/leads", tags=["Leads"])
+private_api.include_router(projects_router, prefix="/api/projects", tags=["Projects"])
+private_api.include_router(schedules_router, prefix="/api/schedules", tags=["Schedules"])
+private_api.include_router(invoices_router, prefix="/api/invoices", tags=["Invoices"])
+private_api.include_router(buildertrend_router, prefix="/api/buildertrend", tags=["Buildertrend"])
+private_api.include_router(sync_router, prefix="/api/sync", tags=["Sync"])
+private_api.include_router(bridge_router, prefix="/api/bridge", tags=["NoblePort Bridge"])
+private_api.include_router(estimates_router, prefix="/api/estimates", tags=["Estimates"])
+private_api.include_router(proposals_router, prefix="/api/proposals", tags=["Proposal Engine"])
+private_api.include_router(jobs_router, prefix="/api/jobs", tags=["Jobs"])
+private_api.include_router(payments_router, prefix="/api/payments", tags=["Payments"])
+private_api.include_router(change_orders_router, prefix="/api/change-orders", tags=["Change Orders (AWO)"])
+private_api.include_router(revenue_router, prefix="/api/revenue", tags=["Revenue Engine"])
+private_api.include_router(dashboard_router, prefix="/api/v1/dashboard", tags=["Mission Control"])
+private_api.include_router(trust_router, prefix="/api/trust", tags=["Proof of Trust"])
+private_api.include_router(ops_brief_router, prefix="/api/ops-brief", tags=["Stephanie Ops Brief"])
+private_api.include_router(governance_router, prefix="/api/governance", tags=["Stephanie Governance"])
+private_api.include_router(learning_router, prefix="/api/learning", tags=["Recursive Learning"])
+private_api.include_router(journey_router, prefix="/api/journey", tags=["Journey Agent (Story Engine)"])
+private_api.include_router(np_os_router, prefix="/api/np-os", tags=["NP-OS Master Operating System"])
+private_api.include_router(orchestras_router, prefix="/api/orchestras", tags=["Stephanie Orchestras"])
+app.include_router(private_api)
 
 
 if __name__ == "__main__":

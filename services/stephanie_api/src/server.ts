@@ -24,10 +24,13 @@ const paymentGateway = new PaymentGateway(audit);
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ?? '*' }));
-app.use(express.json({ limit: '1mb' }));
 app.use(requestIdMiddleware);
 app.use(requestLogger);
 app.use(killSwitchMiddleware);
+
+// Stripe authenticates the original bytes before any JSON decoding.
+app.use(webhooksRouter);
+app.use(express.json({ limit: '1mb' }));
 
 // Health/ready/gates (no auth required)
 app.use(createGateRouter(audit));
@@ -41,7 +44,6 @@ app.use(createPaymentRouter(paymentGateway));
 // Business routes
 app.use(intakeRouter);
 app.use(proposalsRouter);
-app.use(webhooksRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });

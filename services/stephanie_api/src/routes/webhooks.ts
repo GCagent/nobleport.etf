@@ -1,4 +1,5 @@
-import { Router, Request, Response } from 'express';
+import Stripe from 'stripe';
+import { Router, Request, Response, raw } from 'express';
 import pool from '../db';
 
 const router = Router();
@@ -20,10 +21,27 @@ interface StripeWebhookBody {
   status?: string;
 }
 
-router.post('/api/webhooks/stripe', async (req: Request, res: Response) => {
-  const body = req.body as StripeWebhookBody;
+router.post('/api/webhooks/stripe', raw({ type: 'application/json', limit: '1mb' }), async (req: Request, res: Response) => {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  if (!secret) {
+    res.status(503).json({ error: 'Webhook verification is not configured' });
+    return;
+  }
+  const signature = req.get('stripe-signature');
+  if (!signature || !Buffer.isBuffer(req.body)) {
+    res.status(400).json({ error: 'Missing signature or raw JSON body' });
+    return;
+  }
 
-  if (!body.type) {
+  let body: StripeWebhookBody;
+  try {
+    body = Stripe.webhooks.constructEvent(req.body, signature, secret) as unknown as StripeWebhookBody;
+  } catch {
+    res.status(400).json({ error: 'Invalid webhook signature or payload' });
+    return;
+  }
+
+  if (!body?.type) {
     res.status(400).json({ error: 'Missing event type' });
     return;
   }

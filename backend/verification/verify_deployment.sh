@@ -98,12 +98,13 @@ else
 fi
 DEPOSIT_CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
   -X POST "${BASE_URL}/api/payments/checkout/deposit?job_id=__verify_probe__" 2>/dev/null)"
-# Unknown job -> 400 from the real handler. That proves the route exists and
-# enforces its business rule, without creating a real charge.
-if [[ "${DEPOSIT_CODE}" == "400" || "${DEPOSIT_CODE}" == "422" ]]; then
-  green "POST /api/payments/checkout/deposit enforces job validation (${DEPOSIT_CODE})"
+# An unauthenticated request must stop before the business handler.
+if [[ "${DEPOSIT_CODE}" == "401" ]]; then
+  green "anonymous deposit request denied (401). Business validation needs an authenticated test."
+elif [[ "${DEPOSIT_CODE}" == "400" || "${DEPOSIT_CODE}" == "422" ]]; then
+  red "anonymous request reached deposit validation (${DEPOSIT_CODE})"
 else
-  red "POST /api/payments/checkout/deposit returned ${DEPOSIT_CODE} (expected 400/422)"
+  red "POST /api/payments/checkout/deposit returned ${DEPOSIT_CODE} (expected 401)"
 fi
 
 # ---- #3 Webhook: signature gate rejects an unsigned payload --------------
@@ -114,8 +115,7 @@ WH_CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
   -H 'content-type: application/json' \
   --data '{"type":"checkout.session.completed"}' 2>/dev/null)"
 # With a webhook secret configured the forged signature must be rejected (400).
-# If no secret is configured the endpoint will 200 — which this script flags as
-# a WARNING because production MUST configure the secret.
+# A missing secret returns 503 and blocks release.
 if [[ "${WH_CODE}" == "400" ]]; then
   green "forged Stripe signature rejected (400, fail-closed)"
 elif [[ "${WH_CODE}" == "200" ]]; then

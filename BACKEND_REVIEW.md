@@ -3,6 +3,13 @@
 _Reviewer: automated backend review · Date: 2026-06-14 · Branch:
 `claude/nobleport-backend-review-dh856w`_
 
+## December 2026 repair branch
+
+This review describes the earlier implementation. See
+[authentication and rollout](docs/authentication.md) for the staged
+FastAPI bearer dependency and signed callbacks. User roles and payment
+authority still require separate enforcement and validation.
+
 ## 0. Important correction to the prior review
 
 The earlier review describes a **Node.js / Express + MongoDB + Socket.IO**

@@ -152,3 +152,21 @@ async def _fail_if_called(*args, **kwargs):  # pragma: no cover - must never run
         "handle_webhook_event ran despite an invalid signature — "
         "the endpoint is NOT fail-closed."
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("secret,expected", [(None, 503), (WEBHOOK_SECRET, 400)])
+async def test_unsigned_events_never_run(monkeypatch, secret, expected):
+    monkeypatch.setattr(payments_module.stripe_service, "webhook_secret", secret)
+    monkeypatch.setattr(payments_module.stripe_service, "handle_webhook_event", _fail_if_called)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://verify") as ac:
+        response = await ac.post("/api/payments/webhook/stripe", json={"type": "ping"})
+    assert response.status_code == expected
+
+
+def test_timestamp_and_rotation(svc):
+    payload = b'{"type":"ping"}'
+    stale = _sign(payload, WEBHOOK_SECRET, int(time.time()) - 360)
+    assert not svc.verify_webhook_signature(payload, stale)
+    rotated = _sign(payload, WEBHOOK_SECRET) + ",v1=other"
+    assert svc.verify_webhook_signature(payload, rotated)

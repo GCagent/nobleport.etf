@@ -15,6 +15,7 @@ from backend.models.payment import Payment, PaymentStatus, PaymentType
 from backend.services.stripe_service import StripeService
 
 router = APIRouter()
+webhook_router = APIRouter()
 stripe_service = StripeService()
 
 
@@ -116,7 +117,7 @@ async def create_change_order_checkout(
 # =========================================================================
 
 
-@router.post("/webhook/stripe")
+@webhook_router.post("/webhook/stripe")
 async def stripe_webhook(request: Request):
     """
     Stripe webhook endpoint. Verifies signature and processes events.
@@ -125,10 +126,10 @@ async def stripe_webhook(request: Request):
     payload = await request.body()
     signature = request.headers.get("stripe-signature", "")
 
-    # Verify webhook signature in production
-    if stripe_service.webhook_secret and signature:
-        if not stripe_service.verify_webhook_signature(payload, signature):
-            raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    if not (stripe_service.webhook_secret or "").strip():
+        raise HTTPException(503, "Webhook verification is not configured")
+    if not stripe_service.verify_webhook_signature(payload, signature):
+        raise HTTPException(400, "Invalid webhook signature")
 
     try:
         import json
@@ -136,7 +137,9 @@ async def stripe_webhook(request: Request):
     except (json.JSONDecodeError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid payload")
 
-    event_type = event.get("type", "")
+    if not isinstance(event, dict) or not isinstance(event.get("type"), str) or not isinstance(event.get("data", {}), dict):
+        raise HTTPException(400, "Invalid event")
+    event_type = event["type"]
     event_data = event.get("data", {})
 
     result = await stripe_service.handle_webhook_event(event_type, event_data)

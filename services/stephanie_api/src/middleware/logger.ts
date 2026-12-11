@@ -6,7 +6,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
     const entry = {
       ts: new Date().toISOString(),
       method: req.method,
-      path: req.originalUrl,
+      path: req.path,
       status: res.statusCode,
       ms: Date.now() - start,
       requestId: req.requestId ?? '-',

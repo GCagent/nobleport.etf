@@ -39,7 +39,10 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8400
     log_level: str = "INFO"
-    secret_key: str = "nobleport-dev-secret-change-in-production"
+    secret_key: Optional[str] = None
+    jwt_public_key: Optional[str] = None
+    jwt_issuer: Optional[str] = None
+    jwt_audience: Optional[str] = None
 
     # Database
     database_url: str = "sqlite+aiosqlite:///./nobleport.db"

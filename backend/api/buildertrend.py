@@ -8,6 +8,7 @@ testing connectivity, and handling webhook callbacks.
 import hashlib
 import hmac
 import logging
+import json
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -20,6 +21,7 @@ from backend.integrations.buildertrend_client import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+webhook_router = APIRouter()
 
 
 @router.get("/status")
@@ -43,16 +45,16 @@ async def test_buildertrend_connection():
     try:
         result = await client.test_connection()
         return result
-    except BuildertrendAuthError as e:
+    except BuildertrendAuthError:
         raise HTTPException(
             status_code=401,
-            detail=f"Buildertrend authentication failed: {e}",
+            detail="Buildertrend authentication failed",
         )
     finally:
         await client.close()
 
 
-@router.post("/webhook")
+@webhook_router.post("/webhook")
 async def buildertrend_webhook(
     request: Request,
     x_bt_signature: str | None = Header(None, alias="X-BT-Signature"),
@@ -63,17 +65,19 @@ async def buildertrend_webhook(
     """
     body = await request.body()
 
-    # Verify webhook signature if secret is configured
-    if settings.buildertrend_webhook_secret and x_bt_signature:
-        expected = hmac.new(
-            settings.buildertrend_webhook_secret.encode(),
-            body,
-            hashlib.sha256,
-        ).hexdigest()
-        if not hmac.compare_digest(expected, x_bt_signature):
-            raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    secret = settings.buildertrend_webhook_secret
+    if not secret or not secret.strip():
+        raise HTTPException(503, "Webhook verification is not configured")
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    if not x_bt_signature or not x_bt_signature.isascii() or not hmac.compare_digest(expected, x_bt_signature):
+        raise HTTPException(401, "Invalid webhook signature")
 
-    payload: dict[str, Any] = await request.json()
+    try:
+        payload: dict[str, Any] = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(400, "Invalid payload") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Invalid payload")
     event_type = payload.get("event", "unknown")
     entity_type = payload.get("entityType", "unknown")
     entity_id = payload.get("entityId")

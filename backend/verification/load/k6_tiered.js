@@ -89,6 +89,8 @@ const READ_PATHS = [
 export default function () {
   const path = READ_PATHS[Math.floor(Math.random() * READ_PATHS.length)];
   const res = http.get(`${BASE_URL}${path}`, {
+    headers: __ENV.API_BEARER_TOKEN ? { Authorization: 'Bearer ' + __ENV.API_BEARER_TOKEN } : {},
+    redirects: 0,
     tags: { endpoint: path },
   });
 

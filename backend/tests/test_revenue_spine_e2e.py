@@ -29,6 +29,7 @@ import backend.config.database as database_module
 import backend.services.stripe_service as stripe_module
 from backend.config.database import Base
 from backend.main import app
+from backend.tests.test_bearer import fixture_credentials
 from backend.services.stripe_service import StripeService
 
 
@@ -51,7 +52,7 @@ async def client(monkeypatch):
     monkeypatch.setattr(stripe_module, "async_session", session_maker)
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    async with AsyncClient(transport=transport, headers=fixture_credentials(monkeypatch), base_url="http://test") as c:
         yield c
     await engine.dispose()
 

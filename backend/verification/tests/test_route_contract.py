@@ -95,3 +95,17 @@ def test_no_route_path_collisions() -> None:
             seen[key] = seen.get(key, 0) + 1
     collisions = {k: v for k, v in seen.items() if v > 1}
     assert not collisions, f"Route collisions detected: {collisions}"
+
+
+def test_business_routes_require_identity():
+    """If a new business router is mounted outside the guard, fail the build."""
+    from backend.auth import require_identity
+
+    callbacks = {"/api/payments/webhook/stripe", "/api/buildertrend/webhook"}
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith("/api/") or not hasattr(route, "dependant"):
+            continue
+        secured = any(dep.call is require_identity for dep in route.dependant.dependencies)
+        public = path in callbacks or path == "/api/health" or path.startswith("/api/health/")
+        assert secured == (not public), path

@@ -28,15 +28,15 @@ export function createSessionRouter(audit: AuditChain): Router {
 
   router.post('/api/message', async (req: Request, res: Response) => {
     const { session_id, text } = req.body as { session_id?: string; text?: string };
-    if (!session_id || !text) {
+    if (typeof session_id !== 'string' || !session_id || typeof text !== 'string' || !text.trim()) {
       res.status(400).json({ error: 'session_id and text are required' });
       return;
     }
 
-    let engine = sessions.get(session_id);
+    const engine = sessions.get(session_id);
     if (!engine) {
-      engine = new ConversationEngine();
-      sessions.set(session_id, engine);
+      res.status(404).json({ error: 'Session not found or ended' });
+      return;
     }
 
     try {
@@ -81,7 +81,10 @@ export function createSessionRouter(audit: AuditChain): Router {
 
   router.delete('/api/session/:id', async (req: Request, res: Response) => {
     const sid = req.params.id as string;
-    sessions.delete(sid);
+    if (!sessions.delete(sid)) {
+      res.status(404).json({ error: 'Session not found or ended' });
+      return;
+    }
 
     try {
       await pool.query(

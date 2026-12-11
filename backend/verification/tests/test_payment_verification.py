@@ -27,13 +27,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import backend.models  # noqa: F401 - register all models on Base.metadata
 from backend.config.database import Base, get_db
 from backend.main import app
+from backend.tests.test_bearer import fixture_credentials
 from backend.models.estimate import Estimate, EstimateStatus
 from backend.models.job import Job, JobStatus
 from backend.models.payment import Payment, PaymentStatus, PaymentType
 
 
 @pytest_asyncio.fixture
-async def client():
+async def client(monkeypatch):
     """FastAPI app wired to an isolated in-memory database."""
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
@@ -46,7 +47,7 @@ async def client():
 
     app.dependency_overrides[get_db] = _override_get_db
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://verify") as ac:
+    async with AsyncClient(transport=transport, headers=fixture_credentials(monkeypatch), base_url="http://verify") as ac:
         ac._session_maker = session_maker  # type: ignore[attr-defined]
         yield ac
     app.dependency_overrides.pop(get_db, None)

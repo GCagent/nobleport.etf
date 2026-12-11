@@ -58,3 +58,7 @@ The **report** produced here is the `load_report` RC1 artifact. Until this is ru
 against a real environment and the JSON summary is captured under
 `evidence/results/`, the artifact is **PENDING** in the truth label — the harness
 existing is not the same as the load being proven.
+
+The tiered read test requires a short-lived access token for the test
+API in API_BEARER_TOKEN. Use an isolated test origin and keep the token out
+of logs. The health-only smoke test needs no identity.

@@ -12,9 +12,6 @@ Key flows:
   4. Progress/final payments tracked through completion
 """
 
-import hashlib
-import hmac
-import json
 import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -22,6 +19,7 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.webhook_signatures import valid_stripe_signature
 from backend.config.database import async_session
 from backend.config.settings import settings
 from backend.models.change_order import ChangeOrder, ChangeOrderStatus
@@ -262,45 +260,7 @@ class StripeService:
     def verify_webhook_signature(
         self, payload: bytes, signature: str
     ) -> bool:
-        """Verify Stripe webhook signature using HMAC-SHA256."""
-        if not self.webhook_secret:
-            logger.warning("Stripe webhook secret not configured")
-            return False
-
-        if not signature:
-            return False
-
-        elements = signature.split(",")
-        timestamp = None
-        sig_v1 = None
-
-        for element in elements:
-            # Malformed elements (no "=") must fail closed, not raise. A webhook
-            # validator that crashes on garbage input is a denial-of-service and
-            # a correctness hazard — it must return False on any unparseable
-            # signature header.
-            if "=" not in element:
-                continue
-            key, value = element.split("=", 1)
-            if key == "t":
-                timestamp = value
-            elif key == "v1":
-                sig_v1 = value
-
-        if not timestamp or not sig_v1:
-            return False
-
-        try:
-            signed_payload = f"{timestamp}.{payload.decode('utf-8')}"
-        except (UnicodeDecodeError, AttributeError):
-            return False
-        expected = hmac.new(
-            self.webhook_secret.encode("utf-8"),
-            signed_payload.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-
-        return hmac.compare_digest(expected, sig_v1)
+        return valid_stripe_signature(payload, signature, self.webhook_secret)
 
     async def handle_webhook_event(
         self, event_type: str, event_data: dict[str, Any]
