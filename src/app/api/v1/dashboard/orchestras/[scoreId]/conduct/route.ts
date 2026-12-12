@@ -5,14 +5,15 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(
   _req: Request,
-  { params }: { params: { scoreId: string } },
+  { params }: { params: Promise<{ scoreId: string }> },
 ) {
+  const { scoreId } = await params;
   try {
-    const performance = await conductScore(params.scoreId);
+    const performance = await conductScore(scoreId);
     return NextResponse.json(performance);
   } catch {
     return NextResponse.json(
-      { error: `Unknown score '${params.scoreId}'` },
+      { error: `Unknown score '${scoreId}'` },
       { status: 404 },
     );
   }
